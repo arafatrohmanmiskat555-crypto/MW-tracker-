@@ -59,7 +59,8 @@ sealed class Route(val path: String) {
 @Composable
 fun MwAppRoot(
     uiState: MainUiState,
-    viewModel: MainViewModel
+    viewModel: MainViewModel,
+    onRequestNotificationPermission: () -> Unit
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -72,9 +73,10 @@ fun MwAppRoot(
         }
     }
 
-    LaunchedEffect(uiState.isAuthInitialized, uiState.isLoggedIn, uiState.isEmailVerified) {
+    LaunchedEffect(uiState.isAuthInitialized, uiState.isLoggedIn, uiState.isEmailVerified, uiState.isQuickCodeMode) {
         if (!uiState.isAuthInitialized) return@LaunchedEffect
         val target = when {
+            uiState.isQuickCodeMode -> Route.Home.path
             !uiState.isLoggedIn -> Route.Welcome.path
             !uiState.isEmailVerified -> Route.EmailVerification.path
             else -> Route.Home.path
@@ -97,7 +99,12 @@ fun MwAppRoot(
 
     val openUsageSettings: () -> Unit = {
         val intent: Intent = viewModel.getUsageAccessSettingsIntent()
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
+    }
+
+    val openBatterySettings: () -> Unit = {
+        val intent: Intent = viewModel.getBatteryOptimizationIntent()
+        runCatching { context.startActivity(intent) }
     }
 
     Scaffold(
@@ -151,6 +158,10 @@ fun MwAppRoot(
                         onSignUpClick = {
                             viewModel.clearAuthAlerts()
                             navController.navigate(Route.SignUp.path)
+                        },
+                        onQuickConnectClick = {
+                            viewModel.enterQuickCodeConnectMode()
+                            navController.navigate(Route.Devices.path)
                         }
                     )
                 }
@@ -201,6 +212,8 @@ fun MwAppRoot(
                         onSelectDevice = viewModel::selectMonitoredDevice,
                         onRefreshAndSync = viewModel::triggerSyncNow,
                         onGrantUsagePermission = openUsageSettings,
+                        onGrantNotificationPermission = onRequestNotificationPermission,
+                        onGrantBatteryExemption = openBatterySettings,
                         onOpenProfile = { navController.navigate(Route.Profile.path) }
                     )
                 }
@@ -236,6 +249,9 @@ fun MwAppRoot(
                         onOpenProfile = { navController.navigate(Route.Profile.path) },
                         onOpenDevices = { navController.navigate(Route.Devices.path) },
                         onGrantUsagePermission = openUsageSettings,
+                        onGrantNotificationPermission = onRequestNotificationPermission,
+                        onGrantBatteryExemption = openBatterySettings,
+                        onTestNotificationBar = viewModel::testLiveNotificationBar,
                         onToggleGlobalSharing = viewModel::toggleGlobalSharingPaused,
                         onThemeChange = viewModel::setThemeMode,
                         onLanguageChange = viewModel::setLanguage,

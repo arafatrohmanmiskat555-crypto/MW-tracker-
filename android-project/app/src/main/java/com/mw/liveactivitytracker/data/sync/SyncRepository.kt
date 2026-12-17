@@ -7,6 +7,7 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
+import com.mw.liveactivitytracker.data.firebase.FirebaseAvailability
 import com.mw.liveactivitytracker.data.local.AppDatabase
 import com.mw.liveactivitytracker.data.local.PendingUsageSyncEntity
 import com.mw.liveactivitytracker.data.local.PreferencesManager
@@ -39,13 +40,19 @@ class SyncRepository(
     private val prefs: PreferencesManager,
     private val networkMonitor: NetworkMonitor,
     private val appContext: Context? = null,
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
-    private val firebaseDb: FirebaseDatabase = FirebaseDatabase.getInstance()
+    private val auth: FirebaseAuth? = FirebaseAvailability.authOrNull(),
+    private val firebaseDb: FirebaseDatabase? = FirebaseAvailability.databaseOrNull()
 ) {
     private val dao = databaseLocal.pendingUsageSyncDao()
 
     fun observeFirebaseConnection(): Flow<Boolean> = callbackFlow {
-        val ref = firebaseDb.getReference(".info/connected")
+        val db = firebaseDb
+        if (db == null) {
+            trySend(false)
+            awaitClose { }
+            return@callbackFlow
+        }
+        val ref = db.getReference(".info/connected")
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 trySend(snapshot.getValue(Boolean::class.java) ?: false)
@@ -64,8 +71,14 @@ class SyncRepository(
         deviceId: String,
         deviceName: String
     ): Flow<RemoteDeviceLiveSnapshot?> = callbackFlow {
+        val db = firebaseDb
+        if (db == null) {
+            trySend(null)
+            awaitClose { }
+            return@callbackFlow
+        }
         val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val ref = firebaseDb.reference.child("usageReports").child(ownerUid).child(deviceId)
+        val ref = db.reference.child("usageReports").child(ownerUid).child(deviceId)
 
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
@@ -154,9 +167,10 @@ class SyncRepository(
 
             val settings = prefs.settingsFlow.first()
             val hasWebBridge = settings.webBridgeUrl.isNotBlank() && settings.webBridgePairCode.isNotBlank()
-            val uid = auth.currentUser?.uid
-            if (uid == null && !hasWebBridge) {
-                return@runCatching SyncOutcome(0, 0, "Sign in or connect Web Code required")
+            val uid = auth?.currentUser?.uid
+            val db = firebaseDb
+            if ((uid == null || db == null) && !hasWebBridge) {
+                return@runCatching SyncOutcome(0, 0, "Connect Web Code or Sign in required")
             }
 
             val deviceId = prefs.getOrCreateDeviceId()
@@ -191,7 +205,7 @@ class SyncRepository(
 
             var syncedCount = 0
 
-            if (uid != null) {
+            if (uid != null && db != null) {
                 val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
                 val reportUpdates = hashMapOf<String, Any?>(
                     "/usageReports/$uid/$deviceId/hardwareInfo" to mapOf(
@@ -239,7 +253,7 @@ class SyncRepository(
                     )
                 }
 
-                firebaseDb.reference.updateChildren(reportUpdates).await()
+                db.reference.updateChildren(reportUpdates).await()
                 if (batch.isNotEmpty()) {
                     dao.deleteByIds(batch.map { it.sessionId })
                     syncedCount = batch.size

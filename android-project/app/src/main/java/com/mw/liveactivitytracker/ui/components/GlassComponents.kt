@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -24,6 +25,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -135,6 +137,122 @@ fun FreshnessStatusIndicator(
             color = color,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
+    }
+}
+
+@Composable
+fun PermissionSetupCard(
+    hasUsagePermission: Boolean,
+    hasNotificationPermission: Boolean,
+    hasBatteryExemption: Boolean,
+    onGrantUsageClick: () -> Unit,
+    onGrantNotificationClick: () -> Unit,
+    onGrantBatteryClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(modifier = modifier) {
+        Text(
+            text = "Required Android Permissions",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Allow all 3 permissions below so WhatsApp, YouTube, all apps, and the top Notification Bar stay live.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = LocalMwColors.current.textMuted
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        PermissionActionRow(
+            title = "1. Usage Access (WhatsApp, YouTube, All Apps)",
+            subtitle = "Required by Android to read live foreground apps",
+            granted = hasUsagePermission,
+            buttonLabel = "Allow Usage Access",
+            onClick = onGrantUsageClick
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        PermissionActionRow(
+            title = "2. Top Notification Bar Permission",
+            subtitle = "Displays live active app status in the top status bar",
+            granted = hasNotificationPermission,
+            buttonLabel = "Allow Notifications",
+            onClick = onGrantNotificationClick
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        PermissionActionRow(
+            title = "3. Unrestricted Background Battery",
+            subtitle = "Prevents Android from pausing sync when switching apps",
+            granted = hasBatteryExemption,
+            buttonLabel = "Allow Background Run",
+            onClick = onGrantBatteryClick
+        )
+    }
+}
+
+@Composable
+private fun PermissionActionRow(
+    title: String,
+    subtitle: String,
+    granted: Boolean,
+    buttonLabel: String,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                color = if (granted) SemanticSuccess.copy(alpha = 0.08f) else SemanticWarning.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .padding(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LocalMwColors.current.textMuted
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            if (granted) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = "Granted",
+                        tint = SemanticSuccess,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Allowed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SemanticSuccess,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+        if (!granted) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(buttonLabel)
+            }
+        }
     }
 }
 

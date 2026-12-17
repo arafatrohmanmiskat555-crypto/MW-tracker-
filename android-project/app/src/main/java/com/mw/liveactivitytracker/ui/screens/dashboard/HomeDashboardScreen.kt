@@ -29,7 +29,7 @@ import com.mw.liveactivitytracker.data.model.LinkedDevice
 import com.mw.liveactivitytracker.ui.components.AppUsageBarItem
 import com.mw.liveactivitytracker.ui.components.FreshnessStatusIndicator
 import com.mw.liveactivitytracker.ui.components.GlassCard
-import com.mw.liveactivitytracker.ui.components.UsagePermissionBanner
+import com.mw.liveactivitytracker.ui.components.PermissionSetupCard
 import com.mw.liveactivitytracker.ui.components.formatClockTime
 import com.mw.liveactivitytracker.ui.components.formatDateTime
 import com.mw.liveactivitytracker.ui.components.formatDuration
@@ -44,6 +44,8 @@ fun HomeDashboardScreen(
     onSelectDevice: (LinkedDevice) -> Unit,
     onRefreshAndSync: () -> Unit,
     onGrantUsagePermission: () -> Unit,
+    onGrantNotificationPermission: () -> Unit,
+    onGrantBatteryExemption: () -> Unit,
     onOpenProfile: () -> Unit
 ) {
     val isViewingRemote = uiState.selectedDeviceId.isNotBlank() &&
@@ -113,8 +115,17 @@ fun HomeDashboardScreen(
             }
         }
 
-        if (!isViewingRemote && !uiState.hasUsagePermission) {
-            item { UsagePermissionBanner(onGrantClick = onGrantUsagePermission) }
+        if (!isViewingRemote && !uiState.allRequiredPermissionsGranted) {
+            item {
+                PermissionSetupCard(
+                    hasUsagePermission = uiState.hasUsagePermission,
+                    hasNotificationPermission = uiState.hasNotificationPermission,
+                    hasBatteryExemption = uiState.hasBatteryExemption,
+                    onGrantUsageClick = onGrantUsagePermission,
+                    onGrantNotificationClick = onGrantNotificationPermission,
+                    onGrantBatteryClick = onGrantBatteryExemption
+                )
+            }
         }
 
         // Phone Hardware & Live Details

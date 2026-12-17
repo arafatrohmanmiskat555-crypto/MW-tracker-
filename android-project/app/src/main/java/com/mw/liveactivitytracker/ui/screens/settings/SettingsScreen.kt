@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.mw.liveactivitytracker.BuildConfig
 import com.mw.liveactivitytracker.data.model.ThemeMode
 import com.mw.liveactivitytracker.ui.components.GlassCard
+import com.mw.liveactivitytracker.ui.components.GradientPrimaryButton
+import com.mw.liveactivitytracker.ui.components.PermissionSetupCard
 import com.mw.liveactivitytracker.ui.theme.LocalMwColors
 import com.mw.liveactivitytracker.ui.theme.SemanticDanger
 import com.mw.liveactivitytracker.ui.viewmodel.MainUiState
@@ -38,6 +40,9 @@ fun SettingsScreen(
     onOpenProfile: () -> Unit,
     onOpenDevices: () -> Unit,
     onGrantUsagePermission: () -> Unit,
+    onGrantNotificationPermission: () -> Unit,
+    onGrantBatteryExemption: () -> Unit,
+    onTestNotificationBar: () -> Unit,
     onToggleGlobalSharing: (Boolean) -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onLanguageChange: (String) -> Unit,
@@ -105,18 +110,30 @@ fun SettingsScreen(
 
         // Permission Settings
         item {
+            PermissionSetupCard(
+                hasUsagePermission = uiState.hasUsagePermission,
+                hasNotificationPermission = uiState.hasNotificationPermission,
+                hasBatteryExemption = uiState.hasBatteryExemption,
+                onGrantUsageClick = onGrantUsagePermission,
+                onGrantNotificationClick = onGrantNotificationPermission,
+                onGrantBatteryClick = onGrantBatteryExemption
+            )
+        }
+
+        item {
             GlassCard {
-                Text("Permission Settings", style = MaterialTheme.typography.titleLarge)
+                Text("Live Notification Bar Control", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (uiState.hasUsagePermission) "Usage Access: Granted" else "Usage Access: Not Granted",
+                    text = "Display or refresh the pinned live app monitor in your phone's top status bar.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = LocalMwColors.current.textMuted
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(onClick = onGrantUsagePermission, modifier = Modifier.fillMaxWidth()) {
-                    Text("Configure Usage Access in Android Settings")
-                }
+                GradientPrimaryButton(
+                    text = "Show Live Status in Notification Bar",
+                    onClick = onTestNotificationBar
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = {
@@ -127,7 +144,7 @@ fun SettingsScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Open App System Permissions (${if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS.substringAfterLast('.') else "App Info"})")
+                    Text("Open Android App Info & Permissions (${if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS.substringAfterLast('.') else "App Info"})")
                 }
             }
         }

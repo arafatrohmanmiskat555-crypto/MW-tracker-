@@ -1,5 +1,7 @@
 package com.mw.liveactivitytracker.data.usage
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -7,10 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.mw.liveactivitytracker.data.model.AppUsageSummary
 import com.mw.liveactivitytracker.data.model.CurrentActivityState
 import com.mw.liveactivitytracker.data.model.DailyUsageBucket
@@ -22,7 +27,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Genuine Android UsageStatsManager reader.
+ * Genuine Android UsageStatsManager reader + Permission checker.
  * Supports Android 8–15 (API 26–35) with proper 4-hour event lookback,
  * multi-activity tracking inside apps like WhatsApp/YouTube, and real screen-state checks.
  */
@@ -53,8 +58,54 @@ class UsageTrackerEngine(private val context: Context) {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
+    fun hasNotificationPermission(): Boolean {
+        val osEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            osEnabled && ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            osEnabled
+        }
+    }
+
+    fun isBatteryOptimizationIgnored(): Boolean {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            ?: return true
+        return powerManager.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
     fun buildUsageAccessSettingsIntent(): Intent {
+        val specific = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (specific.resolveActivity(packageManager) != null) {
+            return specific
+        }
         return Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun buildNotificationSettingsIntent(): Intent {
+        return Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    fun buildBatteryOptimizationIntent(): Intent {
+        val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (direct.resolveActivity(packageManager) != null) {
+            return direct
+        }
+        return Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }

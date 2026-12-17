@@ -47,6 +47,9 @@ data class MainUiState(
     val authError: String? = null,
 
     val hasUsagePermission: Boolean = false,
+    val hasNotificationPermission: Boolean = false,
+    val hasBatteryExemption: Boolean = false,
+    val isQuickCodeMode: Boolean = false,
     val isNetworkOnline: Boolean = true,
     val isFirebaseConnected: Boolean = false,
     val localHardwareInfo: DeviceHardwareInfo = DeviceHardwareInfo(),
@@ -66,7 +69,10 @@ data class MainUiState(
     val liveNotificationBarEnabled: Boolean = true,
     val statusBannerMessage: String? = null,
     val settings: AppSettingsState = AppSettingsState()
-)
+) {
+    val allRequiredPermissionsGranted: Boolean
+        get() = hasUsagePermission && hasNotificationPermission && hasBatteryExemption
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -127,7 +133,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun observeSettings() {
         viewModelScope.launch {
             prefs.settingsFlow.collect { settings ->
-                _uiState.update { it.copy(settings = settings) }
+                val hasWebBridge = settings.webBridgeUrl.isNotBlank() && settings.webBridgePairCode.isNotBlank()
+                _uiState.update {
+                    it.copy(
+                        settings = settings,
+                        isQuickCodeMode = it.isQuickCodeMode || hasWebBridge
+                    )
+                }
             }
         }
     }
@@ -214,10 +226,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val hw = DeviceInfoCollector.collect(getApplication())
             val hasPerm = usageEngine.hasUsageAccessPermission()
+            val hasNotifPerm = usageEngine.hasNotificationPermission()
+            val hasBatExemption = usageEngine.isBatteryOptimizationIgnored()
+
             if (!hasPerm) {
                 _uiState.update {
                     it.copy(
                         hasUsagePermission = false,
+                        hasNotificationPermission = hasNotifPerm,
+                        hasBatteryExemption = hasBatExemption,
                         localHardwareInfo = hw,
                         currentActivity = CurrentActivityState(
                             statusReason = "Usage Access permission required"
@@ -239,9 +256,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val buckets = usageEngine.queryDailyBuckets(7)
             val sessions = usageEngine.queryRecentSessions(24)
 
+            val settings = _uiState.value.settings
+            val hasBridge = settings.webBridgeUrl.isNotBlank() && settings.webBridgePairCode.isNotBlank()
+            if (hasBridge) {
+                runCatching { LiveMonitorForegroundService.start(getApplication()) }
+            }
+
             _uiState.update {
                 it.copy(
                     hasUsagePermission = true,
+                    hasNotificationPermission = hasNotifPerm,
+                    hasBatteryExemption = hasBatExemption,
                     localHardwareInfo = hw,
                     currentActivity = current,
                     todayUsage = today,
@@ -255,6 +280,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun getUsageAccessSettingsIntent(): Intent = usageEngine.buildUsageAccessSettingsIntent()
+
+    fun getNotificationSettingsIntent(): Intent = usageEngine.buildNotificationSettingsIntent()
+
+    fun getBatteryOptimizationIntent(): Intent = usageEngine.buildBatteryOptimizationIntent()
+
+    fun enterQuickCodeConnectMode() {
+        _uiState.update { it.copy(isQuickCodeMode = true) }
+    }
+
+    fun testLiveNotificationBar() {
+        if (!usageEngine.hasNotificationPermission()) {
+            _uiState.update {
+                it.copy(statusBannerMessage = "Please allow Notifications permission first")
+            }
+            return
+        }
+        val appNow = _uiState.value.currentActivity.appName ?: "MW Live Tracker Ready"
+        val total = formatDuration(_uiState.value.todayUsage.sumOf { it.totalForegroundMs })
+        NotificationHelper.showNotification(
+            context = getApplication(),
+            channelId = NotificationHelper.CHANNEL_LIVE_MONITOR,
+            notificationId = 4003,
+            title = "Live Monitor Active · $appNow",
+            body = "Today: $total · Top notification bar is active"
+        )
+        runCatching { LiveMonitorForegroundService.start(getApplication()) }
+        _uiState.update { it.copy(statusBannerMessage = "Live Notification Bar activated!") }
+    }
 
     fun signUp(displayName: String, email: String, password: String) {
         if (displayName.isBlank() || email.isBlank() || password.length < 6) {
@@ -404,8 +457,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefs.setWebBridgeConfig(url, pairCode)
             prefs.setConsentGranted(true)
-            LiveMonitorForegroundService.start(getApplication())
-            _uiState.update { it.copy(statusBannerMessage = "Live Web Viewer connected") }
+            if (usageEngine.hasUsageAccessPermission()) {
+                runCatching { LiveMonitorForegroundService.start(getApplication()) }
+            }
+            _uiState.update {
+                it.copy(
+                    isQuickCodeMode = true,
+                    statusBannerMessage = if (usageEngine.hasUsageAccessPermission()) {
+                        "Live Web Viewer connected!"
+                    } else {
+                        "Code saved! Allow Usage Access to start tracking apps."
+                    }
+                )
+            }
             triggerSyncNow()
         }
     }
@@ -573,6 +637,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appDb.pendingUsageSyncDao().clearAll()
             prefs.clearSessionData()
             authRepo.signOut()
+            _uiState.update { it.copy(isQuickCodeMode = false) }
             UsageSyncWorker.schedulePeriodicSync(getApplication(), 15L)
         }
     }

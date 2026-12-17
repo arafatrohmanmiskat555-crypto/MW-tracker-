@@ -33,9 +33,11 @@ object NotificationHelper {
             NotificationChannel(
                 CHANNEL_LIVE_MONITOR,
                 "Live Activity Notification Bar",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Ongoing live activity status displayed in the top notification bar"
+                setSound(null, null)
+                enableVibration(false)
                 setShowBadge(false)
             },
             NotificationChannel(
@@ -87,14 +89,15 @@ object NotificationHelper {
         )
 
         return NotificationCompat.Builder(context, CHANNEL_LIVE_MONITOR)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_live_monitor)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pendingIntent)
             .build()
     }
@@ -153,7 +156,7 @@ object NotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_live_monitor)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

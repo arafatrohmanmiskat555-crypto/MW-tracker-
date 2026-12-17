@@ -110,7 +110,8 @@ fun SplashScreen() {
 @Composable
 fun WelcomeScreen(
     onLoginClick: () -> Unit,
-    onSignUpClick: () -> Unit
+    onSignUpClick: () -> Unit,
+    onQuickConnectClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -173,13 +174,22 @@ fun WelcomeScreen(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            GradientPrimaryButton(text = "Create Account", onClick = onSignUpClick)
+            GradientPrimaryButton(
+                text = "Quick Connect with 6-Digit Code",
+                onClick = onQuickConnectClick
+            )
             OutlinedButton(
-                onClick = onLoginClick,
+                onClick = onSignUpClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("Create Account (Firebase)")
+            }
+            TextButton(
+                onClick = onLoginClick,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
                 Text("Sign In to Existing Account")
             }

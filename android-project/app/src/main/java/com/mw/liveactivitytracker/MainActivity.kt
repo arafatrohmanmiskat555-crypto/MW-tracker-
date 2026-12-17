@@ -23,7 +23,14 @@ class MainActivity : AppCompatActivity() {
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ -> }
+    ) { granted ->
+        viewModel.refreshUsageStats()
+        if (!granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                runCatching { startActivity(viewModel.getNotificationSettingsIntent()) }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,7 +41,11 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             MwLiveActivityTrackerTheme(themeMode = uiState.settings.themeMode) {
-                MwAppRoot(uiState = uiState, viewModel = viewModel)
+                MwAppRoot(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    onRequestNotificationPermission = ::requestNotificationPermissionExplicitly
+                )
             }
         }
     }
@@ -58,6 +69,20 @@ class MainActivity : AppCompatActivity() {
                 viewModel.saveWebBridgeConfig(url, code)
             }
         }
+    }
+
+    private fun requestNotificationPermissionExplicitly() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+        }
+        runCatching { startActivity(viewModel.getNotificationSettingsIntent()) }
     }
 
     private fun requestNotificationsIfNeeded() {

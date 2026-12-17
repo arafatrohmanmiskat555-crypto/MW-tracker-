@@ -18,6 +18,7 @@ import {
   Monitor,
   Share2,
   ExternalLink,
+  ShieldCheck,
 } from 'lucide-react';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { SourceExplorer } from './components/SourceExplorer';
@@ -160,6 +161,11 @@ export default function App() {
   const [notifBarEnabled, setNotifBarEnabled] = useState<boolean>(() => {
     return localStorage.getItem('mw_notif_bar') === 'true';
   });
+  const [browserNotifPermission, setBrowserNotifPermission] = useState<NotificationPermission | 'unsupported'>(() => {
+    return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+  });
+  const [wakeLockActive, setWakeLockActive] = useState(false);
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const [notifStatusText, setNotifStatusText] = useState<string | null>(null);
   const [isEmbeddedFrame] = useState<boolean>(() => {
     try {
@@ -345,18 +351,20 @@ export default function App() {
     }
 
     if (typeof Notification === 'undefined') {
+      setBrowserNotifPermission('unsupported');
       setNotifStatusText('This browser does not support system notifications. Use Chrome on Android/Desktop.');
       return;
     }
 
     if (isEmbeddedFrame && Notification.permission !== 'granted') {
       setNotifStatusText(
-        'Chrome blocks notification permissions inside the preview iframe. Open the app in its own browser tab or install the shortcut first.'
+        'Chrome blocks notification permissions inside the preview iframe. Tap "Open Full Tab" or install the shortcut first.'
       );
       return;
     }
 
     const perm = await Notification.requestPermission();
+    setBrowserNotifPermission(perm);
     if (perm === 'granted') {
       setNotifBarEnabled(true);
       localStorage.setItem('mw_notif_bar', 'true');
@@ -376,6 +384,52 @@ export default function App() {
       setNotifStatusText(
         'Notification permission denied. Allow Notifications in Chrome site settings (lock icon -> Permissions -> Notifications).'
       );
+    }
+  };
+
+  const handleTestNotificationBar = async () => {
+    if (typeof Notification === 'undefined') {
+      setNotifStatusText('System notifications are not supported in this browser.');
+      return;
+    }
+    if (Notification.permission !== 'granted') {
+      await handleToggleNotificationBar();
+      return;
+    }
+    const title = telemetry?.deviceName
+      ? `${telemetry.deviceName} · ${telemetry.currentActivity?.appName || 'Connected'}`
+      : `MW Live Monitor (${connectedCode || 'Ready'})`;
+    const body = telemetry?.lastSyncAtMs
+      ? `Today: ${formatDuration(telemetry.todayTotalMs)} · Updated ${formatClock(telemetry.lastSyncAtMs)}`
+      : 'Top notification bar test succeeded. Live updates appear here.';
+    const ok = await displaySystemNotification(title, body);
+    setNotifStatusText(
+      ok
+        ? 'Notification pushed to the top status bar.'
+        : 'OS blocked notification display. Check phone Do Not Disturb or Chrome Notification settings.'
+    );
+  };
+
+  const handleToggleWakeLock = async () => {
+    const navWithWakeLock = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    if (wakeLockActive && wakeLockRef.current) {
+      await wakeLockRef.current.release().catch(() => null);
+      wakeLockRef.current = null;
+      setWakeLockActive(false);
+      return;
+    }
+    if (!navWithWakeLock.wakeLock) {
+      setNotifStatusText('Screen Wake Lock is not supported on this browser.');
+      return;
+    }
+    try {
+      const sentinel = await navWithWakeLock.wakeLock.request('screen');
+      wakeLockRef.current = sentinel;
+      setWakeLockActive(true);
+    } catch {
+      setNotifStatusText('Unable to lock screen awake in background/preview tab.');
     }
   };
 
@@ -728,27 +782,75 @@ export default function App() {
                     </div>
                   )}
 
+                  {/* Permissions & Top Bar Status Row */}
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#09090F] p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs">
+                      <ShieldCheck
+                        className={`w-4 h-4 shrink-0 ${
+                          browserNotifPermission === 'granted' ? 'text-emerald-500' : 'text-amber-500'
+                        }`}
+                      />
+                      <span className="text-slate-700 dark:text-slate-300">
+                        Notification Permission:{' '}
+                        <strong className="uppercase">{browserNotifPermission}</strong>
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleTestNotificationBar}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/15 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                      >
+                        {browserNotifPermission === 'granted' ? 'Test Top Bar' : 'Allow Notification Permission'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleWakeLock}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
+                          wakeLockActive
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
+                            : 'border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {wakeLockActive ? 'Screen Awake On' : 'Keep Screen Awake'}
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Connection Links if Target Phone Not Connected Yet */}
                   {!telemetry?.lastSyncAtMs && shareLink && (
                     <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#09090F] p-4 space-y-3">
                       <div className="text-xs font-semibold text-slate-900 dark:text-white">
                         Connect the target Android phone in 1 tap:
                       </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-mono text-slate-600 dark:text-slate-300 truncate">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-mono text-slate-600 dark:text-slate-300 truncate max-w-full sm:max-w-sm">
                           {shareLink}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy('shareLink', shareLink)}
-                          className="px-3 py-1.5 rounded-lg bg-[#7C3AED] text-white text-xs font-medium flex items-center gap-1 shrink-0 cursor-pointer"
-                        >
-                          {copiedKey === 'shareLink' ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
-                          {copiedKey === 'shareLink' ? 'Copied' : 'Copy Web Link'}
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleCopy('shareLink', shareLink)}
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-white/15 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedKey === 'shareLink' ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+                            {copiedKey === 'shareLink' ? 'Copied' : 'Copy Link'}
+                          </button>
+                          <a
+                            href={androidDeepLink}
+                            className="px-3 py-1.5 rounded-lg bg-[#7C3AED] text-white text-xs font-medium flex items-center gap-1"
+                          >
+                            Open MW Android App
+                          </a>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        To track <strong>WhatsApp, YouTube, and all other Android apps</strong>, install the MW Android APK on the target phone and enter Code <strong className="font-mono">{connectedCode}</strong> (or open <span className="font-mono">{androidDeepLink}</span>).
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
+                        <p>
+                          On the target Android phone, install the <strong>MW Android APK</strong>, open it and tap <strong>Quick Connect with 6-Digit Code</strong> (<strong className="font-mono">{connectedCode}</strong>), then grant these 3 permissions inside the app:
+                        </p>
+                        <p className="text-slate-700 dark:text-slate-300">
+                          1. Usage Access (WhatsApp, YouTube &amp; all apps) · 2. Top Notification Bar · 3. Unrestricted Battery
+                        </p>
                       </div>
                     </div>
                   )}
@@ -986,22 +1088,33 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-200 dark:border-white/10 space-y-1.5">
+                  <div className="pt-2 border-t border-slate-200 dark:border-white/10 space-y-2">
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
                       1-Tap Link (Open on the other phone):
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono text-slate-600 dark:text-slate-300 truncate">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-mono text-slate-600 dark:text-slate-300 truncate max-w-full sm:max-w-[210px]">
                         {shareLink}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy('link', shareLink)}
-                        className="px-2.5 py-1 text-xs rounded-lg bg-[#7C3AED] text-white shrink-0 cursor-pointer"
-                      >
-                        {copiedKey === 'link' ? 'Copied' : 'Copy Link'}
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('link', shareLink)}
+                          className="px-2.5 py-1 text-xs rounded-lg bg-[#7C3AED] text-white shrink-0 cursor-pointer"
+                        >
+                          {copiedKey === 'link' ? 'Copied' : 'Copy Link'}
+                        </button>
+                        <a
+                          href={androidDeepLink}
+                          className="px-2.5 py-1 text-xs rounded-lg border border-[#7C3AED]/40 text-[#7C3AED] dark:text-[#C4B5FD] font-medium shrink-0"
+                        >
+                          Open Android App
+                        </a>
+                      </div>
                     </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                      In the Android APK, grant <strong>Usage Access</strong>, <strong>Notifications</strong>, and <strong>Unrestricted Battery</strong> to see WhatsApp, YouTube, and all apps live.
+                    </p>
                   </div>
                 </div>
               )}

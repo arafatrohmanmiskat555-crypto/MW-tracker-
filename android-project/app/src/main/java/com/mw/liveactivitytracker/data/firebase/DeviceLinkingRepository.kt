@@ -23,15 +23,16 @@ import java.security.SecureRandom
  */
 class DeviceLinkingRepository(
     private val prefs: PreferencesManager,
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
-    private val database: FirebaseDatabase = FirebaseDatabase.getInstance()
+    private val auth: FirebaseAuth? = FirebaseAvailability.authOrNull(),
+    private val database: FirebaseDatabase? = FirebaseAvailability.databaseOrNull()
 ) {
     private val random = SecureRandom()
     private val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
     suspend fun registerCurrentDevice(consentGranted: Boolean): Result<LinkedDevice> {
         return runCatching {
-            val user = auth.currentUser ?: error("Authentication required")
+            val user = auth?.currentUser ?: error("Authentication required")
+            val db = database ?: error("Firebase not configured")
             val deviceId = prefs.getOrCreateDeviceId()
             val deviceName = prefs.getDeviceName()
 
@@ -46,7 +47,7 @@ class DeviceLinkingRepository(
                 "online" to true
             )
 
-            val ref = database.reference.child("devices").child(user.uid).child(deviceId)
+            val ref = db.reference.child("devices").child(user.uid).child(deviceId)
             ref.updateChildren(payload).await()
             ref.child("online").onDisconnect().setValue(false)
             prefs.setConsentGranted(consentGranted)
@@ -72,13 +73,14 @@ class DeviceLinkingRepository(
     }
 
     fun observeOwnedDevices(): Flow<List<LinkedDevice>> = callbackFlow {
-        val uid = auth.currentUser?.uid
-        if (uid == null) {
+        val uid = auth?.currentUser?.uid
+        val db = database
+        if (uid == null || db == null) {
             trySend(emptyList())
             close()
             return@callbackFlow
         }
-        val ref = database.reference.child("devices").child(uid)
+        val ref = db.reference.child("devices").child(uid)
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val list = snapshot.children.mapNotNull { child ->
@@ -96,13 +98,14 @@ class DeviceLinkingRepository(
     }
 
     private fun observePeerDevices(): Flow<List<LinkedDevice>> = callbackFlow {
-        val uid = auth.currentUser?.uid
-        if (uid == null) {
+        val uid = auth?.currentUser?.uid
+        val db = database
+        if (uid == null || db == null) {
             trySend(emptyList())
             close()
             return@callbackFlow
         }
-        val peerRef = database.reference.child("linkedPeers").child(uid)
+        val peerRef = db.reference.child("linkedPeers").child(uid)
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val list = mutableListOf<LinkedDevice>()
@@ -134,7 +137,8 @@ class DeviceLinkingRepository(
 
     suspend fun generatePairingCode(): Result<PairingCodeRecord> {
         return runCatching {
-            val user = auth.currentUser ?: error("Authentication required")
+            val user = auth?.currentUser ?: error("Sign in with Firebase or use Web Code Connect below")
+            val db = database ?: error("Firebase not configured")
             val deviceId = prefs.getOrCreateDeviceId()
             val deviceName = prefs.getDeviceName()
             val code = buildString {
@@ -156,16 +160,17 @@ class DeviceLinkingRepository(
                 status = "PENDING"
             )
 
-            database.reference.child("pairingCodes").child(code).setValue(record).await()
+            db.reference.child("pairingCodes").child(code).setValue(record).await()
             record
         }
     }
 
     suspend fun lookupPairingCode(codeInput: String): Result<PairingCodeRecord> {
         return runCatching {
+            val db = database ?: error("Firebase not configured")
             val code = codeInput.trim().uppercase()
             require(code.length == 6) { "Enter a valid 6-character pairing code" }
-            val snapshot = database.reference.child("pairingCodes").child(code).get().await()
+            val snapshot = db.reference.child("pairingCodes").child(code).get().await()
             val record = snapshot.getValue(PairingCodeRecord::class.java)
                 ?: error("Pairing code not found")
             if (System.currentTimeMillis() > record.expiresAtMs) {
@@ -180,7 +185,8 @@ class DeviceLinkingRepository(
 
     suspend fun acceptPairingWithMutualConsent(codeInput: String): Result<PairingCodeRecord> {
         return runCatching {
-            val user = auth.currentUser ?: error("Authentication required")
+            val user = auth?.currentUser ?: error("Authentication required")
+            val db = database ?: error("Firebase not configured")
             val record = lookupPairingCode(codeInput).getOrThrow()
             val deviceId = prefs.getOrCreateDeviceId()
             val deviceName = prefs.getDeviceName()
@@ -208,17 +214,18 @@ class DeviceLinkingRepository(
                     "deviceName" to record.initiatorDeviceName
                 )
             )
-            database.reference.updateChildren(updates).await()
+            db.reference.updateChildren(updates).await()
             record.copy(status = "ACCEPTED", acceptedByUid = user.uid, acceptedByDeviceId = deviceId)
         }
     }
 
     suspend fun renameDevice(deviceId: String, newName: String): Result<Unit> {
         return runCatching {
-            val uid = auth.currentUser?.uid ?: error("Authentication required")
+            val uid = auth?.currentUser?.uid ?: error("Authentication required")
+            val db = database ?: error("Firebase not configured")
             val clean = newName.trim()
             require(clean.isNotEmpty()) { "Device name cannot be empty" }
-            database.reference.child("devices").child(uid).child(deviceId)
+            db.reference.child("devices").child(uid).child(deviceId)
                 .child("deviceName").setValue(clean).await()
             if (deviceId == prefs.getOrCreateDeviceId()) {
                 prefs.setDeviceName(clean)
@@ -228,13 +235,14 @@ class DeviceLinkingRepository(
 
     suspend fun revokeDeviceSharing(deviceId: String): Result<Unit> {
         return runCatching {
-            val uid = auth.currentUser?.uid ?: error("Authentication required")
+            val uid = auth?.currentUser?.uid ?: error("Authentication required")
+            val db = database ?: error("Firebase not configured")
             val updates = mapOf(
                 "consentGranted" to false,
                 "revokedAtMs" to ServerValue.TIMESTAMP,
                 "online" to false
             )
-            database.reference.child("devices").child(uid).child(deviceId)
+            db.reference.child("devices").child(uid).child(deviceId)
                 .updateChildren(updates).await()
             if (deviceId == prefs.getOrCreateDeviceId()) {
                 prefs.setConsentGranted(false)
@@ -244,13 +252,14 @@ class DeviceLinkingRepository(
 
     suspend fun restoreDeviceSharing(deviceId: String): Result<Unit> {
         return runCatching {
-            val uid = auth.currentUser?.uid ?: error("Authentication required")
+            val uid = auth?.currentUser?.uid ?: error("Authentication required")
+            val db = database ?: error("Firebase not configured")
             val updates = mapOf(
                 "consentGranted" to true,
                 "revokedAtMs" to null,
                 "online" to true
             )
-            database.reference.child("devices").child(uid).child(deviceId)
+            db.reference.child("devices").child(uid).child(deviceId)
                 .updateChildren(updates).await()
             if (deviceId == prefs.getOrCreateDeviceId()) {
                 prefs.setConsentGranted(true)
@@ -260,17 +269,19 @@ class DeviceLinkingRepository(
 
     suspend fun unlinkDevice(deviceId: String): Result<Unit> {
         return runCatching {
-            val uid = auth.currentUser?.uid ?: error("Authentication required")
-            database.reference.child("devices").child(uid).child(deviceId).removeValue().await()
-            database.reference.child("linkedPeers").child(uid).child(deviceId).removeValue().await()
-            database.reference.child("usageReports").child(uid).child(deviceId).removeValue().await()
+            val uid = auth?.currentUser?.uid ?: error("Authentication required")
+            val db = database ?: error("Firebase not configured")
+            db.reference.child("devices").child(uid).child(deviceId).removeValue().await()
+            db.reference.child("linkedPeers").child(uid).child(deviceId).removeValue().await()
+            db.reference.child("usageReports").child(uid).child(deviceId).removeValue().await()
         }
     }
 
     suspend fun updateFcmToken(token: String) {
-        val uid = auth.currentUser?.uid ?: return
+        val uid = auth?.currentUser?.uid ?: return
+        val db = database ?: return
         val deviceId = prefs.getOrCreateDeviceId()
-        database.reference.child("devices").child(uid).child(deviceId).updateChildren(
+        db.reference.child("devices").child(uid).child(deviceId).updateChildren(
             mapOf(
                 "fcmToken" to token,
                 "fcmTokenUpdatedAtMs" to ServerValue.TIMESTAMP
