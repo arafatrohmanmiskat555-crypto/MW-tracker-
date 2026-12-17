@@ -1,0 +1,54 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['uid', 'displayName', 'email']) && newData.child('uid').val() === $uid"
+      }
+    },
+    "devices": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('sharedAccess').child($uid).child(auth.uid).child('granted').val() === true)",
+        "$deviceId": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['deviceId', 'ownerUid', 'deviceName', 'consentGranted']) && newData.child('ownerUid').val() === $uid && newData.child('deviceId').val() === $deviceId"
+        }
+      }
+    },
+    "linkedPeers": {
+      "$viewerUid": {
+        ".read": "auth != null && auth.uid === $viewerUid",
+        "$deviceId": {
+          ".write": "auth != null && (auth.uid === $viewerUid || newData.child('ownerUid').val() === auth.uid)"
+        }
+      }
+    },
+    "sharedAccess": {
+      "$ownerUid": {
+        "$viewerUid": {
+          ".read": "auth != null && (auth.uid === $ownerUid || auth.uid === $viewerUid)",
+          ".write": "auth != null && auth.uid === $ownerUid",
+          ".validate": "newData.hasChildren(['granted']) && newData.child('granted').isBoolean()"
+        }
+      }
+    },
+    "usageReports": {
+      "$ownerUid": {
+        "$deviceId": {
+          ".read": "auth != null && (auth.uid === $ownerUid || (root.child('sharedAccess').child($ownerUid).child(auth.uid).child('granted').val() === true && root.child('devices').child($ownerUid).child($deviceId).child('consentGranted').val() === true && root.child('users').child($ownerUid).child('sharingPausedGlobal').val() !== true))",
+          ".write": "auth != null && auth.uid === $ownerUid && root.child('devices').child($ownerUid).child($deviceId).child('consentGranted').val() === true && root.child('users').child($ownerUid).child('sharingPausedGlobal').val() !== true"
+        }
+      }
+    },
+    "pairingCodes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('initiatorUid').val() === auth.uid || newData.child('acceptedByUid').val() === auth.uid)",
+        ".validate": "$code.length === 6 && newData.hasChildren(['code', 'initiatorUid', 'expiresAtMs', 'status'])"
+      }
+    }
+  }
+}

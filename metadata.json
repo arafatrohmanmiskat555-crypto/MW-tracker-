@@ -1,0 +1,6 @@
+{
+  "name": "MW Live Activity Tracker",
+  "description": "Official Android application, APK distribution portal, and Jetpack Compose source suite for MW Live Activity Tracker. Real activity, real data, live insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,25 @@
+{
+  "_comment": "MANUAL CONFIGURATION REQUIRED: Download your real google-services.json from Firebase Console -> Project Settings -> Your Apps -> Android (package: com.mw.liveactivitytracker) and save it at app/google-services.json. Never invent Firebase credentials.",
+  "project_info": {
+    "project_number": "REPLACE_WITH_FIREBASE_PROJECT_NUMBER",
+    "firebase_url": "https://REPLACE_WITH_PROJECT_ID-default-rtdb.firebaseio.com",
+    "project_id": "REPLACE_WITH_PROJECT_ID",
+    "storage_bucket": "REPLACE_WITH_PROJECT_ID.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:REPLACE_WITH_PROJECT_NUMBER:android:REPLACE_WITH_APP_ID",
+        "android_client_info": {
+          "package_name": "com.mw.liveactivitytracker"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "REPLACE_WITH_ANDROID_API_KEY"
+        }
+      ]
+    }
+  ],
+  "configuration_version": "1"
+}

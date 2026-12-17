@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MW লাইভ অ্যাক্টিভিটি ট্র্যাকার</string>
+    <string name="tagline">আসল অ্যাক্টিভিটি। আসল ডেটা। লাইভ ইনসাইটস।</string>
+    <string name="nav_home">হোম</string>
+    <string name="nav_live">লাইভ</string>
+    <string name="nav_devices">ডিভাইস</string>
+    <string name="nav_analytics">অ্যানালিটিক্স</string>
+    <string name="nav_settings">সেটিংস</string>
+    <string name="usage_permission_required">ব্যবহারের অ্যাক্সেস অনুমতি প্রয়োজন</string>
+    <string name="usage_permission_desc">প্রকৃত অ্যাপ ব্যবহারের সময় পরিমাপ করতে Android UsageStatsManager ব্যবহার করা হয়। শুরু করতে সিস্টেম সেটিংস থেকে অনুমতি দিন।</string>
+    <string name="grant_permission">অনুমতি দিন</string>
+    <string name="sync_now">এখনই সিঙ্ক করুন</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MW Live Activity Tracker</string>
+    <string name="tagline">REAL ACTIVITY. REAL DATA. LIVE INSIGHTS.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_live">Live</string>
+    <string name="nav_devices">Devices</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_settings">Settings</string>
+    <string name="usage_permission_required">Usage Access Permission Required</string>
+    <string name="usage_permission_desc">MW Live Activity Tracker uses Android UsageStatsManager to measure genuine app usage. Grant Usage Access in system settings to begin tracking.</string>
+    <string name="grant_permission">Grant Usage Access</string>
+    <string name="sync_now">Sync Now</string>
+</resources>
